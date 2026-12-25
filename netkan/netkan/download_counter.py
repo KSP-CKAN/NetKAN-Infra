@@ -4,7 +4,7 @@ import re
 from pathlib import Path
 from string import Template
 import urllib.parse
-from typing import Dict, Tuple, Any, Optional, Iterable
+from typing import Dict, Set, Tuple, Any, Optional, Iterable
 import heapq
 from datetime import date, datetime, timezone, timedelta
 from time import sleep
@@ -41,6 +41,7 @@ class GitHubBatchedQuery:
         self.repos: Dict[str, Tuple[str, str]] = {}
         self.requests: Dict[Tuple[str, str], str] = {}
         self.cache: Dict[Tuple[str, str], int] = {}
+        self.missing: Set[Tuple[str, str]] = set()
         self.github_token = github_token
         logging.info('Starting new GraphQL query')
 
@@ -54,6 +55,9 @@ class GitHubBatchedQuery:
 
     def add(self, identifier: str, user: str, repo: str) -> None:
         user_repo = (user, repo)
+        if user_repo in self.missing:
+            # Already reported as deleted or renamed, don't ask again
+            return
         self.repos[identifier] = user_repo
         # Queue this request if we haven't already
         if user_repo not in self.cache and user_repo not in self.requests:
@@ -115,6 +119,12 @@ class GitHubBatchedQuery:
                                         in groupby(sorted(err['message']
                                                           for err in result['errors'])))
                               if result['errors'] else 'Empty errors list')
+                # Retrying helps for exceeded limits, but not for missing repos
+                for err in result['errors']:
+                    if err.get('type') == 'NOT_FOUND' and err.get('path'):
+                        real_ident = self.from_graphql_safe_identifier(err['path'][0])
+                        if real_ident in self.repos:
+                            self.missing.add(self.repos[real_ident])
             if 'data' in result:
                 for fake_ident, apidata in result['data'].items():
                     if apidata:
@@ -128,7 +138,9 @@ class GitHubBatchedQuery:
                             pass
         # Retrieve everything from the cache, new and old alike
         for ident, user_repo in list(self.repos.items()):
-            if user_repo in self.cache:
+            if user_repo in self.missing:
+                self.remove(ident, user_repo)
+            elif user_repo in self.cache:
                 count = self.cache[user_repo]
                 logging.info('Count for %s is %s', ident, count)
                 counts[ident] = counts.get(ident, 0) + count
