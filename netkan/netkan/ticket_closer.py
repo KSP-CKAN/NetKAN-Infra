@@ -35,7 +35,13 @@ class TicketCloser:
 
                 # Skip if last comment is by OP
                 # get_comments()[-1] throws an exception
-                last_comment = issue.get_comments().reversed[0]
+                last_comment = next(iter(issue.get_comments().reversed), None)
+                if last_comment is None:
+                    # issue.comments can be higher than what GitHub returns
+                    logging.info('Skipped (no comments): %s (%s#%s)',
+                                 issue.title, repo_name, issue.number)
+                    continue
+
                 if last_comment.user.login == issue.user.login:
                     logging.info('Skipped (author comment): %s (%s#%s)',
                                  issue.title, repo_name, issue.number)
