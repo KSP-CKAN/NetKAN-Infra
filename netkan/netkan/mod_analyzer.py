@@ -214,13 +214,24 @@ class ModAnalyzer:
                 if any(re.search(filt, zi.filename)
                        for zi in self.files)]
 
+    @staticmethod
+    def get_ship_install_stanza(path: Path, ship_type: str) -> Dict[str, Any]:
+        if path.parts[1:-1][-2:] == ('Ships', ship_type):
+            # Inside another folder, which often has the version in its name
+            return {'find':       f'Ships/{ship_type}',
+                    'install_to': 'Ships'}
+        return {'file':       path.as_posix(),
+                'install_to': f'Ships/{ship_type}'}
+
     def get_ships_install_stanzas(self) -> List[Dict[str, Any]]:
-        paths_with_type = [(Path(craft.filename), self.get_ship_type(craft))
-                           for craft in self.get_crafts()]
-        return [{'file': path.as_posix(),
-                 'install_to': f'Ships/{type}'}
-                for path, type in paths_with_type
-                if type != 'None']
+        stanzas: List[Dict[str, Any]] = []
+        for craft in self.get_crafts():
+            ship_type = self.get_ship_type(craft)
+            if ship_type != 'None':
+                stanza = self.get_ship_install_stanza(Path(craft.filename), ship_type)
+                if stanza not in stanzas:
+                    stanzas.append(stanza)
+        return stanzas
 
     def get_install_stanzas(self) -> Dict[str, List[Dict[str, Any]]]:
         stanzas: List[Dict[str, Any]] = [{'find': self.find_folder(),
