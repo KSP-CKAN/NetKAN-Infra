@@ -178,7 +178,7 @@ class ModAnalyzer:
         dirs_with_gamedata = {(dirs, ModAnalyzer.iter_index(dirs_folded, gamedata_folded))
                               for dirs, dirs_folded in dir_parts_folded
                               if ModAnalyzer.iter_index(dirs_folded, gamedata_folded) > -1}
-        parts_after_gd = {dirs[i + gamedata_len]: f'{dirs[i]}/{dirs[i + gamedata_len]}'
+        parts_after_gd = {dirs[i + gamedata_len]: '/'.join(dirs[i:i + gamedata_len + 1])
                           for dirs, i in dirs_with_gamedata
                           if i < len(dirs) - 1}
         if len(parts_after_gd) > 1:
@@ -189,7 +189,13 @@ class ModAnalyzer:
                     else '')
         if len(parts_after_gd) == 1:
             # Found GameData with only one subdir, return it
-            return next(iter(parts_after_gd))
+            folder, path = next(iter(parts_after_gd.items()))
+            depth = min(i for _, i in dirs_with_gamedata) + gamedata_len
+            # The client uses the topmost match, so include GameData
+            # if a folder closer to the root has the same name
+            return (path if any(folder.casefold() in dirs_folded[:depth]
+                                for _, dirs_folded in dir_parts_folded)
+                    else folder)
         # No GameData, find the identifier anywhere else
         if self.has_ident_folder():
             return self.ident
