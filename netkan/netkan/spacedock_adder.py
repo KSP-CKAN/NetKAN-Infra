@@ -32,6 +32,8 @@ class SpaceDockAdder:
     PR_BODY_TEMPLATE = Template(legacy_read_text('netkan', 'sd_adder_pr_body_template.md'))
     USER_TEMPLATE = Template('[$username]($user_url)')
     TITLE_TEMPLATE = Template('Add $name from $site_name')
+    V_PREFIX_PATTERN = re.compile(r'^\^[vV]\?')
+    V_PREFIX_EDIT = '^[vV]?(?<version>.+)$'
     GITHUB_PATH_PATTERN = re.compile(r'^/([^/]+)/([^/]+)')
     _info: Dict[str, Any]
 
@@ -122,10 +124,15 @@ class SpaceDockAdder:
             gh_netkan = self.make_github_netkan(ident, gh_repo)
             if gh_netkan is not None:
                 netkans.append(gh_netkan)
-        netkans.append(self.make_spacedock_netkan(ident, info))
+        # The inflator only merges the hosts if their versions match,
+        # so a "v" that's removed from one must be removed from the other
+        strip_v = any(self.V_PREFIX_PATTERN.match(nk.get('x_netkan_version_edit', ''))
+                      for nk in netkans)
+        netkans.append(self.make_spacedock_netkan(ident, info, strip_v))
         return netkans
 
-    def make_spacedock_netkan(self, ident: str, info: Dict[str, Any]) -> Dict[str, Any]:
+    def make_spacedock_netkan(self, ident: str, info: Dict[str, Any],
+                              strip_v: bool = False) -> Dict[str, Any]:
         mod: Optional[ModAnalyzer] = None
         props: Dict[str, Any] = {}
         url = SpaceDockAdder.sd_download_url(info)
@@ -140,6 +147,7 @@ class SpaceDockAdder:
         return {
             'identifier': ident,
             '$kref': f"#/ckan/spacedock/{info.get('id', '')}",
+            **({'x_netkan_version_edit': self.V_PREFIX_EDIT} if strip_v else {}),
             **(vref_props),
             **(props),
             'x_via': f"Automated {info.get('site_name')} CKAN submission"
