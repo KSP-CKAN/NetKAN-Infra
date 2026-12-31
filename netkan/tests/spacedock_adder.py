@@ -110,6 +110,28 @@ class TestSpaceDockAdder(SharedArgsHarness):
         self.adder.nk_repo.frozen_path('NotAnotherFlag').unlink()
         self.assertEqual(len(self.adder.github_pr.method_calls), 0)
 
+    @mock.patch('netkan.spacedock_adder.ModAnalyzer')
+    def test_version_edit_on_both_hosts(self, mocked_analyzer):
+        mocked_analyzer.return_value.get_netkan_properties.return_value = {}
+        for tag, gh_edit, sd_edit in (
+                ('v1.0', '^v?(?<version>.+)$', '^[vV]?(?<version>.+)$'),
+                ('V1.0', '^V?(?<version>.+)$', '^[vV]?(?<version>.+)$'),
+                ('1.0', None, None),
+                ('release-1.0', '^release-?(?<version>.+)$', None)):
+            with self.subTest(tag=tag):
+                repo = mock.MagicMock(full_name='a/b')
+                repo.get_latest_release.return_value.tag_name = tag
+                with mock.patch.object(self.adder, 'get_github_repo', return_value=repo):
+                    github, spacedock = self.adder.make_netkan({'name': 'Test', 'id': '1'})
+                self.assertEqual(github.get('x_netkan_version_edit'), gh_edit)
+                self.assertEqual(spacedock.get('x_netkan_version_edit'), sd_edit)
+
+    @mock.patch('netkan.spacedock_adder.ModAnalyzer')
+    def test_no_version_edit_without_github(self, mocked_analyzer):
+        mocked_analyzer.return_value.get_netkan_properties.return_value = {}
+        spacedock, = self.adder.make_netkan({'name': 'Test', 'id': '1'})
+        self.assertNotIn('x_netkan_version_edit', spacedock)
+
     def test_netkan_creates_add_branch(self):
         self.adder.try_add()
         refs = [x.name for x in self.adder.nk_repo.git_repo.refs]
