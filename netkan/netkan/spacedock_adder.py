@@ -43,6 +43,8 @@ class SpaceDockAdder:
         self.github_pr = github_pr
         self.yaml = YAML()
         self.yaml.indent(mapping=2, sequence=4, offset=2)
+        # Wrapping long paths leaves trailing spaces, which fail yamllint
+        self.yaml.width = 4096
 
     def __str__(self) -> str:
         return f"{self.info.get('name', '')}"

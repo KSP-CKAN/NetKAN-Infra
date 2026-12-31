@@ -104,6 +104,10 @@ class TestSpaceDockAdder(SharedArgsHarness):
         self.adder.nk_repo.nk_path('NotAnotherFlag').unlink()
         self.assertEqual(len(self.adder.github_pr.method_calls), 0)
 
+    def test_long_paths_stay_on_one_line(self):
+        text = self.adder.yaml_dump([{'file': 'Folder name/' * 20 + 'Ship.craft'}])
+        self.assertEqual(len(text.splitlines()), 1)
+
     def test_frozen_already_exists(self):
         self.adder.nk_repo.frozen_path('NotAnotherFlag').touch()
         self.adder.try_add()
