@@ -4,6 +4,7 @@ from .cli import *
 from .indexer import *
 from .metadata import *
 from .mirrorer import *
+from .mod_analyzer import *
 from .repos import *
 from .scheduler import *
 from .utils import *

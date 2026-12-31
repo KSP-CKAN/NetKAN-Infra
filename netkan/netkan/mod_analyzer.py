@@ -95,10 +95,12 @@ class ModAnalyzer:
         self.zip = (ZipFile(self.download_file, 'r')
                     if is_zipfile(self.download_file)
                     else None)
+        entries = self.zip.infolist() if self.zip else []
+        for zi in entries:
+            # Some Windows tools use backslashes, which ZipFile only fixes on Windows
+            zi.filename = zi.filename.replace('\\', '/')
         # Dir entries are optional, so try to ignore them
-        self.files = ([] if not self.zip else
-                      [zi for zi in self.zip.infolist()
-                       if not zi.is_dir()])
+        self.files = [zi for zi in entries if not zi.is_dir()]
 
         self.mod_root_path = game.mod_root
 
@@ -114,8 +116,8 @@ class ModAnalyzer:
 
     def read_zipped_file(self, zipinfo: ZipInfo) -> str:
         return ('' if not self.zip else
-                self.zip.read(zipinfo.filename).decode('utf-8-sig',
-                                                       errors='ignore'))
+                self.zip.read(zipinfo).decode('utf-8-sig',
+                                              errors='ignore'))
 
     def has_version_file(self) -> bool:
         return any(zi.filename.lower().endswith('.version')
