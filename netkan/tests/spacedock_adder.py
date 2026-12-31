@@ -97,6 +97,7 @@ class TestSpaceDockAdder(SharedArgsHarness):
             game=self.shared_args.game('ksp'),
             github_pr=mock.MagicMock()
         )
+        self.adder.github_pr.find_pull_request.return_value = None
 
     def test_netkan_already_exists(self):
         self.adder.nk_repo.nk_path('NotAnotherFlag').touch()
@@ -117,5 +118,48 @@ class TestSpaceDockAdder(SharedArgsHarness):
 
     def test_netkan_creates_pr(self):
         self.adder.try_add()
-        refs = [x.name for x in self.adder.nk_repo.git_repo.refs]
-        self.assertEqual(len(self.adder.github_pr.method_calls), 1)
+        self.adder.github_pr.create_pull_request.assert_called_once()
+
+    def test_spacedock_mod_already_exists(self):
+        self.adder.info['id'] = '777'
+        self.assertTrue(self.adder.try_add())
+        self.assertEqual(len(self.adder.github_pr.method_calls), 0)
+
+    def test_spacedock_mod_already_frozen(self):
+        path = self.adder.nk_repo.frozen_path('OldName')
+        path.write_text("identifier: OldName\n$kref: '#/ckan/github/a/b'\n---\n"
+                        "identifier: OldName\n$kref: '#/ckan/spacedock/888'\n", encoding='utf-8')
+        self.adder.info['id'] = '888'
+        self.adder.try_add()
+        path.unlink()
+        self.assertEqual(len(self.adder.github_pr.method_calls), 0)
+
+    def test_spacedock_id_is_not_a_prefix(self):
+        self.assertIsNone(self.adder.nk_repo.spacedock_path('77'))
+        self.assertEqual(self.adder.nk_repo.spacedock_path('777').stem, 'DockCoinFlag')
+
+    def test_renamed_with_open_pr(self):
+        self.adder.info['id'] = '999'
+        pull = mock.MagicMock(number=1)
+        pull.head.ref = 'add/OldName'
+        self.adder.github_pr.find_pull_request.return_value = pull
+        self.assertTrue(self.adder.try_add())
+        pull.create_issue_comment.assert_called_once()
+        self.adder.github_pr.create_pull_request.assert_not_called()
+
+    def test_same_name_with_open_pr(self):
+        self.adder.info['id'] = '999'
+        pull = mock.MagicMock(number=1)
+        pull.head.ref = 'add/NotAnotherFlag'
+        self.adder.github_pr.find_pull_request.return_value = pull
+        self.adder.try_add()
+        pull.create_issue_comment.assert_not_called()
+        self.adder.github_pr.create_pull_request.assert_called_once()
+
+    def test_name_row_pattern(self):
+        info = {'name': 'Test (v2)', 'mod_url': 'https://spacedock.info/mod/123/Test',
+                'description': 'Needs [Other](https://spacedock.info/mod/456/Other)'}
+        body = SpaceDockAdder._pr_body(info)
+        self.assertTrue(SpaceDockAdder._name_row_pattern('123').search(body))
+        for sd_id in ('12', '456'):
+            self.assertFalse(SpaceDockAdder._name_row_pattern(sd_id).search(body))

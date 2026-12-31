@@ -169,6 +169,19 @@ class NetkanRepo(XkanRepo):
     def netkans(self) -> Iterable[Netkan]:
         return (Netkan(f, game_id=self.game_id) for f in self.all_nk_paths())
 
+    def spacedock_path(self, sd_id: str) -> Optional[Path]:
+        """
+        Find the active or frozen netkan that uses a given SpaceDock mod,
+        in any of its YAML documents
+        """
+        pattern = re.compile(rf'#/ckan/spacedock/{re.escape(sd_id)}(?!\d)')
+        return next((path
+                     for suffix in (self.UNFROZEN_SUFFIX, self.FROZEN_SUFFIX)
+                     for path in sorted(self.nk_dir.glob(f'**/*.{suffix}'),
+                                        key=self._nk_sort)
+                     if pattern.search(path.read_text(encoding='utf-8'))),
+                    None)
+
     @staticmethod
     def _nk_sort(path: Path) -> str:
         return path.stem.casefold()

@@ -1,6 +1,7 @@
 import logging
-from typing import Optional, List, Dict, Any, Union
+from typing import Optional, List, Dict, Any, Pattern, Union
 from github import Github, GithubException
+from github.PullRequest import PullRequest
 from github.Repository import Repository
 
 from .common import USER_AGENT
@@ -51,6 +52,16 @@ class GitHubPR:
                 logging.info('PR found: #%s %s', pull.number, pull.title)
                 comment = pull.create_issue_comment(body)
                 logging.info('Comment added with id %s', comment.id)
+
+    def find_pull_request(self, body_pattern: Pattern[str]) -> Optional[PullRequest]:
+        try:
+            return next((pull for pull in self.repo.get_pulls(state='open')
+                         if body_pattern.search(pull.body or '')),
+                        None)
+        except GithubException as exc:
+            logging.error('Failed to search pull requests: %s',
+                          self.get_error_message(exc.data))
+            return None
 
     @staticmethod
     def get_error_message(exc_data: Union[str, Dict[str, Any]]) -> str:
