@@ -4,7 +4,7 @@ import io
 from string import Template
 from collections import defaultdict, deque
 import logging
-from typing import Dict, Deque, Any, List, Optional, Type, TYPE_CHECKING
+from typing import Dict, Deque, Any, List, Optional, Pattern, Type, TYPE_CHECKING
 import urllib.parse
 import git
 from ruamel.yaml import YAML
@@ -67,8 +67,26 @@ class SpaceDockAdder:
             # Already frozen, quit
             return True
 
+        sd_id = str(self.info.get('id', ''))
+        sd_path = self.nk_repo.spacedock_path(sd_id) if sd_id else None
+        if sd_path:
+            # Already exists with another identifier, probably renamed on SpaceDock
+            logging.info('%s is already indexed as %s', ident, sd_path.stem)
+            return True
+
         # Create and checkout branch
         branch_name = f"add/{netkan[0].get('identifier')}"
+
+        if self.github_pr and sd_id:
+            pull = self.github_pr.find_pull_request(self._name_row_pattern(sd_id))
+            if pull and pull.head.ref != branch_name:
+                # Renamed on SpaceDock while its pull request was open,
+                # post the new details there instead of opening another one
+                pull.create_issue_comment(self._pr_body(self.info))
+                logging.info('%s already has pull request #%s, comment added',
+                             ident, pull.number)
+                return True
+
         with self.nk_repo.change_branch(branch_name):
             # Create file
             netkan_path.write_text(self.yaml_dump(netkan))
@@ -90,6 +108,12 @@ class SpaceDockAdder:
                 body=SpaceDockAdder._pr_body(self.info),
                 labels=['Mod request'])
         return True
+
+    @staticmethod
+    def _name_row_pattern(sd_id: str) -> Pattern[str]:
+        # Descriptions can link to other mods, so only look at the table in our template
+        return re.compile(rf'^Name\s*\|.*\(https?://[^/]+/mod/{re.escape(sd_id)}(?!\d)',
+                          re.MULTILINE)
 
     @staticmethod
     def _pr_body(info: Dict[str, Any]) -> str:
