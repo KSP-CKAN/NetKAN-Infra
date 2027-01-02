@@ -126,8 +126,9 @@ class XkanRepo:
             # It's unlikely will hit a scenario where the metadata has
             # changed upstream of us, but the bot should win if it does.
             try:
+                # Git refuses to pull diverged branches without --no-rebase
                 self.git_repo.remotes.origin.pull(
-                    branch_name, strategy_option='ours'
+                    branch_name, strategy_option='ours', no_rebase=True
                 )
             except GitCommandError:
                 pass
