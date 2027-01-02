@@ -155,6 +155,35 @@ class TestNetkanRepo(TestRepo):
                 ['StagedMod']), 'Test Stage')
         self.assertFalse(staged.exists())
 
+    def test_change_branch_diverged(self):
+        branch = 'add/Diverged'
+        mod = self.nk_repo.nk_path('Diverged')
+        with self.nk_repo.change_branch(branch):
+            mod.write_text('bot: 1\n')
+            self.nk_repo.commit([mod], 'Bot')
+
+        # Somebody else pushes to the same branch
+        other = Repo.clone_from(self.upstream.as_posix(),
+                                Path(self.tmpdir.name, 'diverged'), branch=branch)
+        other_dir = Path(other.working_dir, 'NetKAN')
+        Path(other_dir, 'Diverged.netkan').write_text('human: 1\n')
+        Path(other_dir, 'Other.netkan').write_text('human: 1\n')
+        other.git.add('--all')
+        other.index.commit('Human')
+        other.remotes.origin.push(branch).raise_if_error()
+
+        with self.nk_repo.change_branch(branch):
+            mod.write_text('bot: 2\n')
+            self.nk_repo.commit([mod], 'Bot again')
+        self.assertTrue(self.nk_repo.is_primary_active())
+
+        # Both commits are kept, and the bot wins if they conflict
+        other.remotes.origin.pull(branch)
+        self.assertEqual(Path(other_dir, 'Diverged.netkan').read_text(), 'bot: 2\n')
+        self.assertTrue(Path(other_dir, 'Other.netkan').exists())
+        self.assertIn('Human', [c.message for c in other.iter_commits()])
+        other.close()
+
     def test_create_branch_local(self):
         self.nk_repo.git_repo.create_head('local/test')
         with self.nk_repo.change_branch('local/test'):
